@@ -1,6 +1,6 @@
 # Dokploy 一键部署
 
-VPS 初始化 + Dokploy 一键部署脚本：系统更新、防火墙、SSH 密钥登录、Fail2Ban、自动安全更新，并安装 Dokploy（面板只通过 SSH 隧道访问，不对公网开放）。
+VPS 初始化与 Dokploy 部署脚本：系统更新、防火墙、SSH 密钥登录、Fail2Ban、自动安全更新、Dokploy。
 
 ## 一键部署
 
@@ -16,14 +16,14 @@ wget -O deploy.sh https://raw.githubusercontent.com/Xrotor-dev/dokploy-deploy/ma
 curl -fsSL -o deploy.sh https://raw.githubusercontent.com/Xrotor-dev/dokploy-deploy/main/deploy.sh && bash deploy.sh
 ```
 
-按提示操作即可，直接按 Enter 使用默认值。
+按 Enter 使用默认值。
 
 - 系统要求：Debian / Ubuntu，推荐 **Ubuntu 24.04 LTS**；至少 2GB 内存、30GB 硬盘（Dokploy 官方要求）
-- 请勿使用 `curl ... | bash` 方式运行，交互输入会失效
+- 不支持 `curl ... | bash` 方式执行（交互输入需要终端）
 
 ## 部署前：配置云防火墙
 
-服务商提供云防火墙（控制台中的「防火墙」或「安全组」）时，安装 Dokploy 前需先添加以下入站规则，并应用到服务器：
+使用云防火墙（服务商控制台中的防火墙 / 安全组）时，执行脚本前添加以下入站规则并应用到服务器：
 
 | 方向 | 协议 | 端口 | 用途 |
 |------|------|------|------|
@@ -32,14 +32,14 @@ curl -fsSL -o deploy.sh https://raw.githubusercontent.com/Xrotor-dev/dokploy-dep
 | 入站 | TCP | 443 | HTTPS |
 | 入站 | UDP | 443 | HTTP/3（可选） |
 
-- 来源地址填任意（`0.0.0.0/0` 和 `::/0`），动作为允许；其他入站流量默认拒绝，出站流量全部放行
-- 如要修改 SSH 端口，新旧端口都要先放行，确认新端口可登录后再删除旧端口规则
-- 无需开放 3000（Dokploy 面板）和 UDP 123（NTP）
-- 服务商不提供云防火墙时，跳过本节，在脚本中选择「仅使用 UFW」即可（脚本会额外拦截公网访问 3000 端口）
+- 来源 `0.0.0.0/0` 与 `::/0`，动作 Allow；其余入站拒绝，出站全部放行
+- 修改 SSH 端口时，新旧端口均需放行，新端口验证后删除旧端口规则
+- 无需开放 TCP 3000、UDP 123（NTP）
+- 服务商不提供云防火墙时跳过本节，在脚本中选择 UFW（脚本会拦截公网访问 3000 端口）
 
 ## 部署后
 
-脚本最后会显示私钥下载方法和本地 SSH 配置，按提示完成即可。之后：
+部署过程中提供私钥下载命令，结束时提供本地 SSH 配置命令。完成后：
 
 ```bash
 # 登录服务器
@@ -49,14 +49,14 @@ ssh vps
 ssh -L 3000:localhost:3000 vps
 ```
 
-然后在浏览器访问 http://localhost:3000 ，注册管理员账号并开启 2FA。
+浏览器访问 http://localhost:3000 ，创建管理员账号并开启 2FA。
 
-> 面板只通过 SSH 隧道访问：不要为面板绑定域名，也不要在 Dokploy 中执行 Disable Port 3000，否则隧道将无法连接面板。部署的应用仍可正常绑定域名和 HTTPS。
+> 不要为面板绑定域名，不要执行 Disable Port 3000，否则 SSH 隧道无法访问面板。应用可正常绑定域名并启用 HTTPS。
 
 ## 常用命令
 
 | 命令 | 说明 |
 |------|------|
-| `bash deploy.sh` | 重新运行脚本（私钥丢失时：通过服务商控制台的 VNC 用 root 密码登录后重新运行） |
+| `bash deploy.sh` | 重新执行脚本（私钥丢失时，通过服务商控制台 VNC 以 root 密码登录后执行） |
 | `fail2ban-client status sshd` | 查看封禁状态 |
 | `fail2ban-client set sshd unbanip <IP>` | 解除封禁 |
