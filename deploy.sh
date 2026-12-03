@@ -762,6 +762,11 @@ fi
 SERVER_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}' || true)"
 [[ -n "$SERVER_IP" ]] || SERVER_IP="$(hostname -I | awk '{print $1}')"
 
+# 本地 known_hosts 中的主机记录名：22 端口为 IP，其他端口为 [IP]:端口
+known_host_ref() {
+  if [[ "$1" == "22" ]]; then echo "${SERVER_IP}"; else echo "[${SERVER_IP}]:$1"; fi
+}
+
 # ----------------------------- 7. 启用密钥登录 --------------------------------
 # 输出私钥下载与密钥登录测试命令
 print_key_steps() {
@@ -773,8 +778,8 @@ print_key_steps() {
   # accept-new：首次连接自动记录服务器指纹，不再询问 yes/no；指纹变化时仍拒绝连接
   local hk_opt="-o StrictHostKeyChecking=accept-new"
   local test_opts="-o IdentitiesOnly=yes -o PreferredAuthentications=publickey ${hk_opt}"
-  local host_ref="${SERVER_IP}"
-  [[ "$SSH_PORT" == "22" ]] || host_ref="[${SERVER_IP}]:${SSH_PORT}"
+  local host_ref
+  host_ref="$(known_host_ref "$SSH_PORT")"
 
   echo
   echo -e "${BOLD}  在本地电脑打开新的终端窗口执行以下命令（保持当前窗口开启）。${NC}"
@@ -1090,6 +1095,14 @@ if [[ "$SSH_PORT" != "$ORIG_SSH_PORT" ]]; then
     echo "   验证后删除防火墙中原端口 ${ORIG_SSH_PORT} 的临时规则。"
   fi
   echo "   无法登录时，通过服务商控制台 VNC 恢复。"
+fi
+
+# 重装服务器后主机指纹改变，本地 known_hosts 中原端口与新端口的旧记录均会导致连接被拒绝
+echo
+echo "  重装服务器后，本地连接提示 REMOTE HOST IDENTIFICATION HAS CHANGED 时，在本地终端执行："
+cmd "ssh-keygen -R \"$(known_host_ref "$ORIG_SSH_PORT")\""
+if [[ "$SSH_PORT" != "$ORIG_SSH_PORT" ]]; then
+  cmd "ssh-keygen -R \"$(known_host_ref "$SSH_PORT")\""
 fi
 
 if [[ "$NEED_REBOOT" == true ]]; then
