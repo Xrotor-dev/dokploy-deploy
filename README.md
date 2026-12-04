@@ -39,14 +39,14 @@ curl -fsSL -o deploy.sh https://raw.githubusercontent.com/Xrotor-dev/dokploy-dep
 
 ## 部署后
 
-部署过程中提供私钥下载命令，结束时提供本地 SSH 配置命令。完成后：
+部署过程中提供私钥下载命令，结束时提供本地 SSH 配置命令。完成后使用本地名称登录（默认为服务器 IP，点号替换为下划线，如 `203_0_113_10`）：
 
 ```bash
 # 登录服务器
-ssh vps
+ssh 203_0_113_10
 
 # 打开 Dokploy 面板（使用期间保持该窗口开启）
-ssh -L 3000:localhost:3000 vps
+ssh -L 3000:localhost:3000 203_0_113_10
 ```
 
 浏览器访问 http://localhost:3000 ，创建管理员账号并开启 2FA。
