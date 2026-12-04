@@ -21,10 +21,6 @@ trap 'echo -e "\n\033[0;31m[错误]\033[0m 脚本在第 ${LINENO} 行异常退�
 # ============================ 固定配置（不交互）=============================
 # Fail2Ban 白名单 IP，多个 IP 用空格分隔
 F2B_WHITELIST=""
-# 本地 SSH 配置中的主机别名
-SSH_ALIAS="vps"
-# 服务器生成的密钥文件名（临时保存为 /root/<文件名>，启用密钥登录后删除）
-KEY_NAME="vps_ed25519"
 # 密码登录可用期间的 Fail2Ban 严格配置：maxretry findtime bantime maxtime
 F2B_STRICT=(3 1h 1d 4w)
 # ============================================================================
@@ -153,6 +149,15 @@ CLIENT_IP="${SSH_CONNECTION:-}"
 CLIENT_IP="${CLIENT_IP%% *}"
 [[ "$CLIENT_IP" =~ ^[0-9a-fA-F.:]+$ ]] || CLIENT_IP=""
 
+# 服务器公网 IPv4（用于默认本地名称和登录命令）
+SERVER_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}' || true)"
+[[ -n "$SERVER_IP" ]] || SERVER_IP="$(hostname -I | awk '{print $1}')"
+
+# 本地 known_hosts 中的主机记录名：22 端口为 IP，其他端口为 [IP]:端口
+known_host_ref() {
+  if [[ "$1" == "22" ]]; then echo "${SERVER_IP}"; else echo "[${SERVER_IP}]:$1"; fi
+}
+
 echo
 echo "共 4 项设置，按 Enter 使用默认值。确认配置摘要之前不会修改系统。"
 
@@ -233,6 +238,7 @@ USER_PUBKEY=""
 USER_PUBKEY_DESC=""
 KEY_FP=""
 LOCAL_KEY_FILE=""
+SSH_ALIAS=""
 if [[ "$USE_KEY" == true ]]; then
   echo
   echo "  密钥来源："
@@ -241,7 +247,7 @@ if [[ "$USE_KEY" == true ]]; then
   while true; do
     ask "请选择" "1" KEY_SOURCE
     case "$KEY_SOURCE" in
-      1) GEN_KEY=true; LOCAL_KEY_FILE="$KEY_NAME"; break ;;
+      1) GEN_KEY=true;  break ;;
       2) GEN_KEY=false; break ;;
       *) warn "无效选项：$KEY_SOURCE" ;;
     esac
@@ -249,6 +255,24 @@ if [[ "$USE_KEY" == true ]]; then
   if [[ "$GEN_KEY" == false ]]; then
     read_pubkey
     ok "公钥有效：${USER_PUBKEY_DESC}"
+  fi
+
+  # 本地名称：用作 SSH 别名；服务器生成密钥时，私钥文件名为 <名称>-ed25519。
+  # 默认取服务器 IP（如 188_68_32_173），部署多台服务器时不会重名
+  DEFAULT_NAME="$(printf '%s' "$SERVER_IP" | tr -c 'A-Za-z0-9' '_')"
+  [[ -n "$DEFAULT_NAME" ]] || DEFAULT_NAME="server"
+  if [[ "$GEN_KEY" == true ]]; then
+    NAME_LABEL="本地名称（用于 SSH 别名与私钥文件名）"
+  else
+    NAME_LABEL="本地名称（用于 SSH 别名）"
+  fi
+  while true; do
+    ask "$NAME_LABEL" "$DEFAULT_NAME" SSH_ALIAS
+    [[ "$SSH_ALIAS" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && break
+    warn "名称仅限字母、数字、.、_、-，且须以字母或数字开头"
+  done
+  if [[ "$GEN_KEY" == true ]]; then
+    LOCAL_KEY_FILE="${SSH_ALIAS}-ed25519"
   fi
   echo
   echo "  - 密钥登录验证成功前，密码登录保持可用。"
@@ -327,6 +351,11 @@ if [[ "$USE_KEY" == true ]]; then
     echo "  SSH 登录     : 密钥登录（服务器生成密钥），验证后关闭密码登录"
   else
     echo "  SSH 登录     : 密钥登录（${USER_PUBKEY_DESC}），验证后关闭密码登录"
+  fi
+  if [[ "$GEN_KEY" == true ]]; then
+    echo "  本地名称     : ${SSH_ALIAS}（ssh ${SSH_ALIAS}；私钥 ~/.ssh/${LOCAL_KEY_FILE}）"
+  else
+    echo "  本地名称     : ${SSH_ALIAS}（ssh ${SSH_ALIAS}）"
   fi
 else
   echo "  SSH 登录     : root 密码登录（每次连接最多尝试 3 次）"
@@ -511,7 +540,8 @@ fi
 # ----------------------------- 3. SSH -----------------------------------------
 step "SSH"
 SSHD_DROPIN="/etc/ssh/sshd_config.d/00-deploy.conf"
-SERVER_KEY="/root/${KEY_NAME}"
+# 服务器生成私钥的临时位置（固定文件名，重复执行时可清理上次遗留；启用密钥登录后删除）
+SERVER_KEY="/root/deploy_ed25519"
 mkdir -p /etc/ssh/sshd_config.d
 if ! grep -qE '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config; then
   # 旧版系统可能缺少 Include 指令，须加在文件开头才能优先生效
@@ -757,15 +787,6 @@ fi
 if [[ "$DOKPLOY_OK" != true ]]; then
   warn "Dokploy 未安装：${DOKPLOY_FAIL}"
 fi
-
-# 服务器公网 IPv4（用于生成登录命令）
-SERVER_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}' || true)"
-[[ -n "$SERVER_IP" ]] || SERVER_IP="$(hostname -I | awk '{print $1}')"
-
-# 本地 known_hosts 中的主机记录名：22 端口为 IP，其他端口为 [IP]:端口
-known_host_ref() {
-  if [[ "$1" == "22" ]]; then echo "${SERVER_IP}"; else echo "[${SERVER_IP}]:$1"; fi
-}
 
 # ----------------------------- 7. 启用密钥登录 --------------------------------
 # 输出私钥下载与密钥登录测试命令
