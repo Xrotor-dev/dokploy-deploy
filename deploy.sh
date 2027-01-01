@@ -6,10 +6,8 @@
 #  内容：拦截公网访问 Dokploy 面板（3000 端口）；本机 UFW / firewalld 已启用时放行 80、443；
 #        安装 Dokploy；面板经 SSH 隧道访问
 #  支持系统：Debian 12 / 13，Ubuntu 22.04 / 24.04 / 26.04，AlmaLinux 9 / 10
-#  本脚本只部署 Dokploy，不做系统更新、SSH、Fail2ban 等系统加固。
 #
 #  用法：以 root 运行：bash deploy.sh
-#  不支持 curl ... | bash 方式执行（交互输入需要终端）。
 # =============================================================================
 
 if [ -z "${BASH_VERSION:-}" ]; then
@@ -210,7 +208,7 @@ install_missing() {
     ok "依赖已就绪"
     return 0
   fi
-  info "安装依赖：${missing[*]}（不升级系统）"
+  info "安装依赖：${missing[*]}"
   if [[ "$OS_FAMILY" == rhel ]]; then
     dnf -y --setopt=install_weak_deps=False install "${missing[@]}" </dev/null || die "依赖安装失败（见上方 dnf 输出）。"
   else
@@ -370,7 +368,7 @@ EOF
   ok "已拦截公网访问 3000 端口，重启后仍然有效"
 }
 
-# 本机防火墙已启用时放行 80、443；只追加规则，不修改现有规则
+# 本机防火墙已启用时放行 80、443
 setup_firewall() {
   if [[ "$FW_MODE" == none ]]; then
     return 0
@@ -394,7 +392,7 @@ print_plan() {
   echo "  服务器地址   : ${SERVER_IP}（用于生成 SSH 隧道命令）"
   echo "  面板保护     : 拦截公网访问 3000 端口"
   if [[ "$FW_MODE" == none ]]; then
-    echo "  本机防火墙   : 未启用，不修改"
+    echo "  本机防火墙   : 未启用"
   else
     echo "  本机防火墙   : ${FW_MODE} 已启用，放行 TCP 80、443，UDP 443"
   fi
@@ -440,7 +438,7 @@ install_dokploy() {
   guard_active || warn "3000 端口拦截规则未生效，请执行 systemctl restart dokploy-guard。"
 }
 
-# Dokploy 的 2FA 与 HTTPS 证书依赖准确的系统时间（只检查，不修改时间同步设置）
+# Dokploy 的 2FA 与 HTTPS 证书依赖准确的系统时间
 check_time_sync() {
   local status
   step "检查时间同步"
