@@ -2,8 +2,6 @@
 
 Dokploy 部署脚本：拦截公网访问 Dokploy 面板（3000 端口），放行网站端口，安装 Dokploy。面板经 SSH 隧道访问。
 
-不做系统更新、SSH、Fail2ban 等系统加固，请在运行前完成。
-
 ## 一键部署
 
 以 root 登录服务器后执行：
@@ -18,11 +16,11 @@ wget -O deploy.sh https://raw.githubusercontent.com/Xrotor-dev/dokploy-deploy/ma
 curl -fsSL -o deploy.sh https://raw.githubusercontent.com/Xrotor-dev/dokploy-deploy/main/deploy.sh && bash deploy.sh
 ```
 
-- 支持系统：Debian 12 / 13，Ubuntu 22.04 / 24.04 / 26.04，AlmaLinux 9 / 10，其他系统无法运行
+- 支持系统：Debian 12 / 13，Ubuntu 22.04 / 24.04 / 26.04，AlmaLinux 9 / 10
 - 硬件：至少 2 GB 内存、30 GB 硬盘（Dokploy 官方要求）
 - 80、443、3000 端口未被其他程序占用；SSH 不能使用 80、443、3000、2377、7946、4789
-- 不支持 `curl ... | bash` 方式执行（交互输入需要终端）
-- 确认配置摘要之前不会修改系统
+- 需在交互式终端中运行
+- 确认配置摘要前不修改系统
 
 ## 防火墙
 
@@ -34,17 +32,11 @@ Docker 发布的端口会绕过 UFW 与 firewalld。脚本使用独立的 nftabl
 
 ### 本机防火墙
 
-脚本只追加规则，不重置、不删除现有规则：
-
-| 情况 | 脚本的处理 |
-|------|------------|
-| UFW 已启用 | 放行 TCP 80、443，UDP 443 |
-| firewalld 已启用 | 放行 TCP 80、443，UDP 443 |
-| 均未启用 | 不修改 |
+UFW 或 firewalld 已启用时，脚本自动放行 TCP 80、443 与 UDP 443，现有规则保持不变。
 
 ### 服务商云防火墙 / 安全组
 
-脚本无法修改云防火墙。如已启用，请在服务商控制台放行以下入站规则：
+已启用时，在服务商控制台放行以下入站规则：
 
 | 协议 | 端口 | 要求 | 用途 |
 |------|------|------|------|
